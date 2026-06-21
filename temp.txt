@@ -1,0 +1,24 @@
+﻿function selectQuery($query, $paginationArray = []){
+	global $connection_database; 
+	if(!empty($paginationArray['dataPerPage'])){
+		$other_link  = $paginationArray['getVariable'] ?? '';
+		$searchVariable = $paginationArray['searchVariable'] ?? '';
+		
+		$pagination_links	= ''.$paginationArray['PageUrl'].''.$searchVariable.''.$other_link.'=';
+		$row_limit			= $paginationArray['dataPerPage'];
+		$pagination_result	= pagination($query, $pagination_links, $row_limit,$other_link);
+		$product_query		= "$query LIMIT $pagination_result[start], $row_limit";
+	}else{
+		$product_query = $query;
+	}
+	$res = mysqli_query($connection_database, $product_query);
+	if(mysqli_num_rows($res)>0){
+		$sr=0;
+		while($row = mysqli_fetch_assoc($res)){
+			$res_array[$sr] = $row;
+			$sr++; 
+		}
+		return array('status' => true, 'data' => $res_array, 'dataFound'=> $sr, 'pagination' => $pagination_result['pagination'], 'totalData'=>$pagination_result['total']);
+	}
+}
+	
