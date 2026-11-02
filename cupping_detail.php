@@ -37,9 +37,12 @@ if($data_array_patient['status'] == true){
         $moon_day	= cleanStr($_POST['moon_day']);
 		$cuppingId	= cleanStr($_POST['cuppingId']);
 		$time		= cleanStr($_POST['time']);
-		
-		
-		
+
+		// Check BEFORE inserting: does this cupping patient already have a visit?
+		$check_query = mysqli_query($GLOBALS['connection_database'], "SELECT COUNT(*) as total FROM cupping_visit WHERE cupping_id = '$get_paitient_cup_id'");
+		$check_result = mysqli_fetch_assoc($check_query);
+		$has_existing_visits = ($check_result && (int)$check_result['total'] > 0);
+
 		{
 			$insert = insert_and_update_data('insert', 'cupping_visit', 
 			array('total_cup'		=> $total_cup, 
@@ -49,8 +52,14 @@ if($data_array_patient['status'] == true){
 				'time'				=> $time,  
 				'cupping_id'		=> $get_paitient_cup_id),'', 'visit_picture', 'images/cupping-visit/', 'jpg,jpeg,png', '1000');
 			if($insert == true){
-				location("cupping_detail.php?cupping_id=$get_paitient_cup_id");
-				$error[] = "Visit data successfully added";   
+				$error[] = "Visit data successfully added";
+				// First visit: no print prompt (current behaviour). 2nd+ visits: enable print like patients.php
+				if($has_existing_visits){
+					$print_params = "print_pending=1&patient_name=" . urlencode($name);
+					location("cupping_detail.php?cupping_id=$get_paitient_cup_id&$print_params");
+				} else {
+					location("cupping_detail.php?cupping_id=$get_paitient_cup_id");
+				}
 			}else{
 				$error[] = "Something Went Wrong == exclamation-triangle  == danger";
 			}
@@ -58,7 +67,7 @@ if($data_array_patient['status'] == true){
 				
 		}  
 		
-            
+			
         $show = "show";
         
     }
@@ -239,7 +248,14 @@ if($data_array_patient['status'] == true){
 		</div>
 	</div>
 </div>
+<span id="cupping-print-meta" class="d-none" data-cupping-id="<?php echo htmlspecialchars($get_paitient_cup_id, ENT_QUOTES, 'UTF-8'); ?>" data-patient-name="<?php echo htmlspecialchars($name, ENT_QUOTES, 'UTF-8'); ?>"></span>
 <?php
+	$first_visit_id = null;
+	$first_visit_q = mysqli_query($GLOBALS['connection_database'], "SELECT MIN(id) AS first_id FROM cupping_visit WHERE cupping_id = '$get_paitient_cup_id'");
+	if ($first_visit_q && ($first_visit_row = mysqli_fetch_assoc($first_visit_q))) {
+		$first_visit_id = $first_visit_row['first_id'] !== null ? (int)$first_visit_row['first_id'] : null;
+	}
+
 	$data_array = selectQuery("SELECT * FROM cupping_visit where cupping_id = '$get_paitient_cup_id' order by id desc",[
 								'dataPerPage'		=>	'30',
 								//'searchVariable'	=>	'text='.$searchText.'&',
@@ -351,8 +367,17 @@ if($data_array_patient['status'] == true){
 											</td>
 											
 											<td class="border-bottom py-2 text-center" valign="middle">
+												<div class="d-flex align-items-center justify-content-center" style="gap: 8px;">';
+													// Print only on 2nd+ visits (not the patient's first visit)
+													$is_followup_visit = ($first_visit_id !== null && (int)$cuppingId !== (int)$first_visit_id);
+													if ($is_followup_visit) {
+														echo '<button type="button" class="btn btn-sm btn-success print-visit-btn" onclick="printCuppingVisit('.(int)$get_paitient_cup_id.'); return false;" title="Print" style="width: 22px; height: 22px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;">
+															<i class="fa fa-print" style="font-size: 9px;"></i>
+														</button>';
+													}
+													echo '
 												<div class="btn-group dropi">
-													<button class="btn pl-0  bg-transparent border-none rounded" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"></button>
+													<button class="btn pl-0  bg-transparent border-none rounded" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="width: 22px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center;"></button>
 														<div class="dropdown-menu rounded-0 border-0 bg-transparent">
 														<a href="#0" class="btn text-left w-100 bg-white border-bottom border-left border-right border-top rounded-0 text-primary" data-toggle="modal" data-target="#edit-Modal'.$cuppingId.'"><small><i class="fa fa-pencil pr-2"></i>Edit</small></a>
 														<a href="#0" class="btn text-left w-100 bg-white border-bottom border-left border-right rounded-0 text-danger" data-toggle="modal" data-target="#trash-Modal'.$cuppingId.'" style="margin-left:0px;"><small><i class="fa fa-trash pr-2"></i>Trash</small></a>';
@@ -364,6 +389,7 @@ if($data_array_patient['status'] == true){
 															}
 															echo'
 													</div>
+												</div>
 												</div>
 												
 												<div class="modal fade bd-example-modal-md" id="undo-Modal'.$cuppingId.'" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
@@ -518,7 +544,19 @@ if($data_array_patient['status'] == true){
 		echo $data_array['pagination'];
 	?>
 	</div>
-</div>	
+</div>
+<script>
+function printCuppingVisit(cuppingId) {
+	if (!cuppingId) return false;
+	var name = '';
+	var meta = document.getElementById('cupping-print-meta');
+	if (meta) name = meta.getAttribute('data-patient-name') || '';
+	if (typeof PrintTracker !== 'undefined' && typeof PrintTracker.printHijamaReceipt === 'function') {
+		PrintTracker.printHijamaReceipt(cuppingId, name);
+	}
+	return false;
+}
+</script>
 <?php
 	include 'include/footer.php';
 ?>

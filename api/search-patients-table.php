@@ -64,15 +64,15 @@ if(empty($search_term)){
 	if($filtered_result && $filtered_row = mysqli_fetch_assoc($filtered_result)){
 		$filtered_count = (int)$filtered_row['total'];
 	}
-	
-	// Get total count only if we have filtered results (lazy loading)
-	if($filtered_count > 0){
-		$total_count_query = "SELECT COUNT(*) as total FROM info";
-		$total_count_result = mysqli_query($connection_database, $total_count_query);
+
+	if(empty($_SESSION['info_total_count']) || (time() - (int)($_SESSION['info_total_at'] ?? 0)) > 120){
+		$total_count_result = mysqli_query($connection_database, "SELECT COUNT(*) as total FROM info");
 		if($total_count_result && $total_row = mysqli_fetch_assoc($total_count_result)){
-			$total_count = (int)$total_row['total'];
+			$_SESSION['info_total_count'] = (int)$total_row['total'];
+			$_SESSION['info_total_at'] = time();
 		}
 	}
+	$total_count = (int)($_SESSION['info_total_count'] ?? $filtered_count);
 }
 
 // Early exit if no results
@@ -122,7 +122,7 @@ if($result && mysqli_num_rows($result) > 0){
 		
 		if(!empty($patient_ids)){
 			$ids_str = implode(',', array_map('intval', $patient_ids));
-			$visit_query = "SELECT pat_id, visit_picture FROM history WHERE pat_id IN ($ids_str)";
+			$visit_query = "SELECT pat_id, visit_picture FROM history WHERE pat_id IN ($ids_str) AND visit_picture IS NOT NULL AND visit_picture != ''";
 			$visit_result = mysqli_query($connection_database, $visit_query);
 			
 			if($visit_result){
@@ -215,22 +215,15 @@ if($result && mysqli_num_rows($result) > 0){
 		
 		// Generate pagination only if needed (more than 30 results)
 		if($filtered_count > 30){
-			// Use selectQuery for pagination when needed
-			$query_sql_pag = "SELECT id, name, dece, cell, address, picture, date, age FROM info";
-			if(!empty($where_clause)){
-				$query_sql_pag .= " $where_clause";
-			}
-			$query_sql_pag .= " ORDER BY id DESC";
-			
-			$temp_data = selectQuery($query_sql_pag,[
-				'dataPerPage' => '30',
-				'searchVariable' => $searchVariable,
-				'getVariable' => 'page',
-				'PageUrl' => 'patients.php?',
-			]);
-			
-			if(isset($temp_data['pagination'])){
-				$pagination_html = $temp_data['pagination'];
+			$pag = pagination(
+				"SELECT id FROM info",
+				'patients.php?'.$searchVariable.'page=',
+				30,
+				'page',
+				$filtered_count
+			);
+			if(isset($pag['pagination'])){
+				$pagination_html = $pag['pagination'];
 			}
 		}
 	}

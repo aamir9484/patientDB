@@ -1,0 +1,11 @@
+{
+    "name": "neondra/mpdf-local",
+    "description": "Offline mPDF for Neondra Urdu PDFs",
+    "require": {
+        "mpdf/mpdf": "^8.2"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

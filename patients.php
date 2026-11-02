@@ -440,7 +440,7 @@ if (isset($_POST['savechanges'])) {
 		</div>
 		<div class="col-3 text-left">
 			<form id="backupForm" action="export.php" method="post" target="downloadFrame">
-				<button type="submit" class="urdu btn btn-sm btn-dark px-4 mb-3 border border-dark">فیصل</button>
+				<button type="submit" class="urdu btn btn-sm btn-dark px-4 mb-3 border border-dark patients-faisal-btn">فیصل</button>
 			</form>
 			<iframe id="downloadFrame" name="downloadFrame" style="display: none;"></iframe>
 		</div>
@@ -569,6 +569,30 @@ if ($data_array['status'] == true) {
 	// Get the most recent patient ID (first in the list)
 	$mostRecentPatientId = !empty($data_array['data']) ? $data_array['data'][0]['id'] : '';
 
+	// Batch-load visit images for all rows (avoids N+1 queries on page load)
+	$visit_images_map = array();
+	$patient_ids = array();
+	foreach ($data_array['data'] as $row_data) {
+		if (!empty($row_data['id'])) {
+			$patient_ids[] = (int) $row_data['id'];
+		}
+	}
+	if (!empty($patient_ids)) {
+		$ids_str = implode(',', $patient_ids);
+		$visit_result = mysqli_query($connection_database, "SELECT pat_id, visit_picture FROM history WHERE pat_id IN ($ids_str) AND visit_picture IS NOT NULL AND visit_picture != ''");
+		if ($visit_result) {
+			while ($visit_row = mysqli_fetch_assoc($visit_result)) {
+				$pat_id = (int) $visit_row['pat_id'];
+				if (!isset($visit_images_map[$pat_id])) {
+					$visit_images_map[$pat_id] = array();
+				}
+				if (!empty($visit_row['visit_picture'])) {
+					$visit_images_map[$pat_id][] = $visit_row['visit_picture'];
+				}
+			}
+		}
+	}
+
 	echo '<div class="patients row" id="patients-table-container">
 				<div class="col-md-12 mb-3">
 				
@@ -622,16 +646,8 @@ if ($data_array['status'] == true) {
 		$picture = $data['picture'];
 		$date = $data['date'];
 		$date = date("d-m-Y", strtotime($date));
-		//getting the visit date for delete modal
-		$visit_images_json = '';
-		$data_visit_image = selectQuery("SELECT * FROM history where pat_id = '$patientId'");
-		if ($data_visit_image['status'] == true) {
-			$visit_images = array();
-			foreach ($data_visit_image['data'] as $sr => $visit_img) {
-				$visit_images[] = $visit_img['visit_picture'];
-			}
-			$visit_images_json = htmlspecialchars(json_encode($visit_images), ENT_QUOTES, 'UTF-8');
-		}
+		$visit_images = isset($visit_images_map[(int) $patientId]) ? $visit_images_map[(int) $patientId] : array();
+		$visit_images_json = htmlspecialchars(json_encode($visit_images), ENT_QUOTES, 'UTF-8');
 		$drug_dose_array = explode(',', $drug_dose);
 
 		echo '
@@ -998,6 +1014,41 @@ if ($data_array['status'] == true) {
 			}
 		}
 	});
+
+	// Double-tap Ctrl → focus live search bar
+	(function () {
+		var lastCtrlTap = 0;
+		var CTRL_DOUBLE_MS = 450;
+
+		$(document).on('keydown', function (e) {
+			if (!window.location.pathname.includes('patients.php')) return;
+			// Any non-Ctrl key resets the double-tap sequence
+			if (!(e.key === 'Control' || e.keyCode === 17)) {
+				if (!e.ctrlKey) lastCtrlTap = 0;
+				return;
+			}
+		});
+
+		$(document).on('keyup', function (e) {
+			if (!window.location.pathname.includes('patients.php')) return;
+			if (!(e.key === 'Control' || e.keyCode === 17)) return;
+
+			var now = Date.now();
+			if (lastCtrlTap && (now - lastCtrlTap) <= CTRL_DOUBLE_MS) {
+				lastCtrlTap = 0;
+				e.preventDefault();
+				var input = document.getElementById('live-search-input');
+				if (input) {
+					input.focus();
+					if (typeof input.select === 'function') {
+						try { input.select(); } catch (err) {}
+					}
+				}
+			} else {
+				lastCtrlTap = now;
+			}
+		});
+	})();
 
 	// Live Server-Side Search Functionality - Optimized for Speed
 	$(document).ready(function () {

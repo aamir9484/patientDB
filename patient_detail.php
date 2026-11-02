@@ -245,7 +245,7 @@
 		</div>
 	</div>
 </div>
-<div class="row profile align-items-center">
+<div class="row profile align-items-start">
 	<div class="col-lg-3 d-lg-none d-block">
 		<div class="card card-body p-0 shadow border-0 mb-3 bg-trans">
 			<div class="m-3">
@@ -258,63 +258,32 @@
 		</div>
 	</div>
 	<div class="col-lg-9">
-		<div class="card card-body shadow border-0 mb-3 bg-trans p-3 text-right">
-			<table class="w-100">
-				<tr class="">
-					<td width="50%" class=" p-2 border-bottom bg-gray urdu" valign="top">
-						<h5 class="mb-0"><?php echo $patient_id;?></h5>
-					</td>
-					
-					<td width="50%"class="p-2 border-bottom bg-gray urdu" valign="top">
-						<h5 class="m-0 urdu">مریض کی شناخت:</h5>
-					</td>
-				</tr>				
-				<tr class="">
-					<td width="50%" class=" p-2 border-bottom bg-gray urdu" valign="top">
-						<h6 class="mb-0"><?php echo $date_p;?></h6>
-					</td>
-					
-					<td width="50%"class="p-2 border-bottom bg-gray urdu" valign="top">
-						<h5 class="m-0 urdu">رجسٹریشن کی تاریخ:</h5>
-					</td>
-				</tr>				
-				<tr class="">
-					<td width="50%" class=" p-2 border-bottom bg-gray urdu" valign="top">
-						
-						<h5 class="mb-0"><?php echo $dece;?></h5>
-					</td>
-					
-					<td width="50%"class="p-2 border-bottom bg-gray urdu" valign="top">
-						<h5 class="m-0 urdu">بیماری:</h5>
-					</td>
+		<div class="card pd-info-card shadow border-0 mb-3 bg-trans urdu">
+			<table class="pd-info-table urdu">
+				<tr>
+					<td class="pd-info-value urdu"><span class="urdu"><?php echo htmlspecialchars((string)$patient_id, ENT_QUOTES, 'UTF-8'); ?></span></td>
+					<td class="pd-info-label urdu"><span class="urdu">مریض کی شناخت:</span></td>
 				</tr>
-				<tr class="">
-					<td class=" p-2 small border-bottom urdu">
-						<h5 class="mb-0"><?php echo htmlspecialchars($age_display !== '' ? $age_display : '—', ENT_QUOTES, 'UTF-8'); ?></h5>
-					</td>
-					
-					<td class=" p-2 small border-bottom urdu">
-						<h5 class="m-0 urdu">عمر:</h5>
-					</td>
-				</tr>	
-				<tr class="">
-					<td class=" p-2 small border-bottom urdu">
-						<h5 class="mb-0"><?php echo $data_array_patient['data']['0']['cell'];?></h5>
-					</td>
-					
-					<td class=" p-2 small border-bottom urdu">
-						<h5 class="m-0 urdu">فون نمبر:</h5>
-					</td>
-				</tr>	
-				<tr class="">
-					<td class=" p-2 small border-bottom urdu">
-						<h5 class="mb-0"><?php echo $address;?></h5>
-					</td>
-					
-					<td class=" p-2 small border-bottom urdu">
-						<h5 class="m-0 urdu">پتہ:</h5>
-					</td>
-				</tr>								
+				<tr>
+					<td class="pd-info-value urdu"><span class="urdu"><?php echo htmlspecialchars((string)$date_p, ENT_QUOTES, 'UTF-8'); ?></span></td>
+					<td class="pd-info-label urdu"><span class="urdu">رجسٹریشن کی تاریخ:</span></td>
+				</tr>
+				<tr class="pd-info-highlight">
+					<td class="pd-info-value urdu"><span class="urdu"><?php echo htmlspecialchars((string)$dece, ENT_QUOTES, 'UTF-8'); ?></span></td>
+					<td class="pd-info-label urdu"><span class="urdu">بیماری:</span></td>
+				</tr>
+				<tr>
+					<td class="pd-info-value urdu"><span class="urdu"><?php echo htmlspecialchars($age_display !== '' ? $age_display : '—', ENT_QUOTES, 'UTF-8'); ?></span></td>
+					<td class="pd-info-label urdu"><span class="urdu">عمر:</span></td>
+				</tr>
+				<tr>
+					<td class="pd-info-value urdu"><span class="urdu"><?php echo htmlspecialchars((string)$data_array_patient['data']['0']['cell'], ENT_QUOTES, 'UTF-8'); ?></span></td>
+					<td class="pd-info-label urdu"><span class="urdu">فون نمبر:</span></td>
+				</tr>
+				<tr>
+					<td class="pd-info-value urdu"><span class="urdu"><?php echo htmlspecialchars((string)$address, ENT_QUOTES, 'UTF-8'); ?></span></td>
+					<td class="pd-info-label urdu"><span class="urdu">پتہ:</span></td>
+				</tr>
 			</table>
 		</div>
 	</div>
@@ -686,25 +655,35 @@ function printVisit(patientId, visitId){
     return false;
 }
 
-// 'x' key to trigger print dialog for first visit in table
+// Keyboard shortcuts on patient detail (visit) page
 $(document).on('keydown', function(e) {
     // Only trigger on patient_detail.php page
-    if (window.location.pathname.includes('patient_detail.php')) {
-        // Check if 'x' key (keyCode 88) is pressed and no input/textarea is focused
-        if (e.keyCode === 88 && !$(e.target).is('input, textarea, select, [contenteditable="true"]')) {
-            e.preventDefault();
-            // Find the first print button in the visits table and trigger it
-            var $firstPrintBtn = $('.print-visit-btn').first();
-            if ($firstPrintBtn.length > 0) {
-                $firstPrintBtn.click();
-            }
+    if (!window.location.pathname.includes('patient_detail.php')) return;
+    if ($(e.target).is('input, textarea, select, [contenteditable="true"]')) return;
+    // Ignore when a Bootstrap modal is open
+    if ($('.modal.show').length > 0) return;
+
+    // 'Q' key → print first/most recent visit in the table
+    if (e.keyCode === 81 || e.key === 'q' || e.key === 'Q') {
+        e.preventDefault();
+        var $firstPrintBtn = $('.print-visit-btn').first();
+        if ($firstPrintBtn.length > 0) {
+            $firstPrintBtn.click();
         }
-        // Check if 'W' key (keyCode 87) is pressed and no input/textarea is focused
-        if (e.keyCode === 87 && !$(e.target).is('input, textarea, select, [contenteditable="true"]')) {
-            e.preventDefault();
-            // Click the 'وزٹ شامل کریں' button to open the collapse
-            $('#test').click();
-        }
+        return;
+    }
+
+    // 'W' key → open "وزٹ شامل کریں"
+    if (e.keyCode === 87 || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        $('#test').click();
+        return;
+    }
+
+    // Backspace → go back to patients list
+    if (e.keyCode === 8 || e.key === 'Backspace') {
+        e.preventDefault();
+        window.location.href = 'patients.php';
     }
 });
 </script>
