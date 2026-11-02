@@ -420,27 +420,25 @@ function watermark_image($target, $wtrmrk_file, $newcopy) {
 
  
 /*pagination*/
-function pagination($query_select,$pagination_links,$row_limit,$other_link=''){
+function pagination($query_select,$pagination_links,$row_limit,$other_link='',$known_total=null){
 	global $connection_database;
-	
-	// Optimized: Use COUNT(*) instead of fetching all rows
-	// Convert SELECT query to COUNT query by wrapping in subquery (most reliable method)
-	$count_query = "SELECT COUNT(*) as total FROM ($query_select) as count_table";
-	
-	$count_result = @mysqli_query($connection_database, $count_query);
-	if($count_result && $row = mysqli_fetch_assoc($count_result)){
-		$total_rows = (int)$row['total'];
-	}else{
-		// Fallback: try simpler COUNT conversion if subquery fails
-		$count_query = preg_replace('/SELECT\s+.*?\s+FROM/i', 'SELECT COUNT(*) as total FROM', trim($query_select), 1);
-		$count_query = preg_replace('/\s+ORDER\s+BY\s+.*?(?=\s+LIMIT|\s*$)/i', '', $count_query);
-		$count_query = preg_replace('/\s+LIMIT\s+.*/i', '', $count_query);
-		
-		$count_result = @mysqli_query($connection_database, $count_query);
+
+	if($known_total !== null && $known_total !== ''){
+		$total_rows = (int)$known_total;
+	} else {
+		// COUNT(*) directly — do NOT wrap SELECT * in a subquery (that copies the whole table).
+		$count_sql = trim($query_select);
+		$count_sql = preg_replace('/^\s*SELECT\s+[\s\S]*?\s+FROM\s+/i', 'SELECT COUNT(*) as total FROM ', $count_sql, 1);
+		$count_sql = preg_replace('/\s+ORDER\s+BY\s+[\s\S]+$/i', '', $count_sql);
+		$count_sql = preg_replace('/\s+LIMIT\s+[\s\S]+$/i', '', $count_sql);
+
+		$count_result = @mysqli_query($connection_database, $count_sql);
 		if($count_result && $row = mysqli_fetch_assoc($count_result)){
 			$total_rows = (int)$row['total'];
 		}else{
-			$total_rows = 0;
+			$count_query = "SELECT COUNT(*) as total FROM ($query_select) as count_table";
+			$count_result = @mysqli_query($connection_database, $count_query);
+			$total_rows = ($count_result && ($row = mysqli_fetch_assoc($count_result))) ? (int)$row['total'] : 0;
 		}
 	}
 	

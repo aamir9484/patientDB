@@ -16,6 +16,5 @@
 <div id="print-pending-banner" class="print-notify-card d-none" role="alert" aria-live="polite"></div>
 <div id="print-tracker-toast" class="print-tracker-toast" aria-live="polite"></div>
 
-<?php include 'include/lock-screen.php'; ?>
 </body>
 </html>

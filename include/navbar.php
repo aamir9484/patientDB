@@ -110,17 +110,13 @@
 	<li class="navs full-shadow" style="border-radius: 10px 10px 10px 10px;">
 		<div class="w-100 px-3">
 			<div class="logo text-center mt-3 position-relative">
-				<img src="images/logo2.png" width="200">
-            <div class="mt-3 d-flex justify-content-center" style="gap:8px;">
+				<img src="images/logo2.png" alt="Logo" width="160" height="auto">
+            <div class="mt-2 d-flex justify-content-center flex-wrap" style="gap:8px;">
 					<button id="themeToggle" class="theme-toggle" title="Toggle theme" style="position:static; box-shadow:none;">
 						<i class="fa fa-moon-o" aria-hidden="true"></i>
 					</button>
-					<!-- Theme schedule settings button -->
-					<button id="themeScheduleBtn" class="theme-schedule btn btn-light" title="Theme schedule settings" style="position:static; box-shadow:none;">
-						<i class="fa fa-cog" aria-hidden="true"></i>
-					</button>
-					<button id="lockToggle" class="lock-toggle" title="Lock Application" onclick="lockApp()">
-						<i class="fa fa-lock" aria-hidden="true"></i>
+					<button id="themeScheduleBtn" class="theme-toggle theme-schedule" title="Theme schedule settings" style="position:static; box-shadow:none;">
+						<i class="fa fa-clock-o" aria-hidden="true"></i>
 					</button>
 				</div>
 			</div>
@@ -131,6 +127,7 @@
 				<a href="medicines.php" class="urdu <?php if($url_file_name == 'medicines.php' or $url_file_name == 'empty_medicines.php' ){echo 'active';}?> "><i class="fa fa-medkit pl-2"></i>دوا کی ڈیٹابیس</a>
 				<a href="cupping_DB.php" class="urdu <?php if($url_file_name == 'cupping_db.php' or $url_file_name == 'cupping_detail.php' or $url_file_name == 'print-hijama-presc.php'){echo 'active';}?> "><i class="fa fa-database pl-2"></i>کپنگ کی ڈیٹابیس</a>
 				<a href="reports.php" class="urdu <?php if($url_file_name == 'reports.php'){echo 'active';}?> "><i class="fa fa-file-text pl-2"></i>رپورٹس</a>
+				<a href="notes.php" class="urdu <?php if($url_file_name == 'notes.php'){echo 'active';}?> "><i class="fa fa-sticky-note pl-2"></i>نوٹس</a>
 				<a href="pirnt-external-presc.php" class="urdu <?php if($url_file_name == 'pirnt-external-presc.php'){echo 'active';}?> "><i class="fa fa-user pl-2"></i>مریض کا نام</a>
 				<a href="profile.php" class="urdu <?php if($url_file_name == 'profile.php' ){echo 'active';}?> "><i class="fa fa-unlock pl-2"></i>پاس ورڈ تبدیل کریں</a>							
 				<a href="logout.php" class="urdu <?php if($url_file_name == 'logout.php'){echo 'active';}?> text-warning"><i class="fa fa-sign-out pl-2 text-warning"></i>لاگ آؤٹ</a>

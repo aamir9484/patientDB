@@ -1,13 +1,9 @@
 @font-face {
   font-family: 'font-urdu';
-  src:	url('../fonts/font-urdu.ttf');
-  src:	url('../fonts/font-urdu.ttf') format('embedded-opentype'), 
-		url('../fonts/font-urdu.ttf') format('woff2'), 
-		url('../fonts/font-urdu.ttf') format('woff'), 
-		url('../fonts/font-urdu.ttf') format('truetype'); 
+  src: url('../fonts/font-urdu.ttf') format('truetype');
   font-weight: normal;
   font-style: normal;
-  
+  font-display: swap;
 }
 body{
 	overflow: hidden;
@@ -24,8 +20,12 @@ body, p, a{
     font-size: 10pt;
 }
 .urdu{
-	font-family: 'font-urdu';
+	font-family: 'font-urdu', 'Jameel Noori Nastaleeq', 'Jameel Noori Nastaliq', 'Mehr Nastaliq Web', serif !important;
 	direction: rtl;
+	font-weight: normal !important;
+	font-style: normal !important;
+	font-synthesis: none;
+	letter-spacing: normal !important;
 }
 
 a{
@@ -370,6 +370,8 @@ button,
 .header .navs{
 	position:fixed;
 	width:220px;
+	max-width:220px;
+	box-sizing:border-box;
 	background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #1e40af 100%);
 	left:auto;
 	right:0px;
@@ -385,16 +387,50 @@ button,
 	margin-right: 8px;
 	margin-top: 8px;
 	margin-bottom: 8px;
-	
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+.header .navs > .w-100{
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
+	padding-left: 10px !important;
+	padding-right: 10px !important;
+}
+.header .navs .links{
+	flex: 1 1 auto;
+	min-height: 0;
+	max-width: 100%;
+	overflow-x: hidden;
+	overflow-y: auto;
+	-webkit-overflow-scrolling: touch;
+	padding-bottom: 10px;
+	scrollbar-width: thin;
 }
 .header .navs .links a{
-	display:block;
+	display:flex;
+	align-items:center;
+	justify-content:flex-start;
+	width:100%;
+	max-width:100%;
+	box-sizing:border-box;
 	color:#ffffff;
 	font-size:16px;
 	font-weight:500;
 	padding:8px 10px;
+	margin:0;
 	text-align:right;
 	direction:rtl;
+	line-height:1.4;
+	white-space:normal;
+	overflow-wrap:break-word;
+	word-wrap:break-word;
+	word-break:normal;
 	border-left:3px solid transparent;
 	transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
 }
@@ -404,8 +440,8 @@ button,
     font-weight:400;
     color:#ffffff;
     border-radius:10px;
-    padding:8px 18px;
-    margin:2px 2px;
+    padding:8px 10px;
+    margin:2px 0;
 	box-shadow: 
 		0 4px 8px rgba(0, 0, 0, 0.2),
 		0 2px 4px rgba(0, 0, 0, 0.1),
@@ -416,18 +452,25 @@ button,
 	transform: translateY(-1px);
 }
 .header .navs .links a .fa {
-	min-width: 24px;
-	font-size: 18px;
+	flex-shrink: 0;
+	min-width: 22px;
+	width: 22px;
+	font-size: 17px;
 	text-align: center;
-	margin-left: 10px;
+	margin-left: 8px;
+	margin-right: 0;
 }
 .header .navs .logo {
+	flex-shrink: 0;
 	text-align: center;
-	padding: 20px 15px;
-	margin-bottom: 10px;
+	padding: 14px 8px 8px;
+	margin-bottom: 6px;
+	max-width: 100%;
+	box-sizing: border-box;
 }
 .header .navs .logo img {
 	max-width: 100%;
+	width: auto !important;
 	height: auto;
 	display: block;
 	margin: 0 auto;
@@ -504,6 +547,7 @@ button,
     width: 100% !important;
     padding-left: 50px !important;
     padding-right: 275px !important;
+    padding-bottom: 48px !important;
 }
 
 .table-responsive::-webkit-scrollbar{
@@ -1480,6 +1524,36 @@ filter: progid:DXImageTransform.Microsoft.gradient( startColorstr='#5E5739', end
 		border-right:#DEE2E6;
 	}
 }
+/* Short / low-res laptop screens: keep sidebar links inside the panel */
+@media screen and (max-height: 800px){
+	.header .navs .logo{
+		padding: 8px 6px 4px;
+		margin-bottom: 2px;
+	}
+	.header .navs .logo img{
+		max-width: 120px;
+	}
+	.header .navs .logo .mt-2,
+	.header .navs .logo .mt-3{
+		margin-top: 0.35rem !important;
+	}
+	.header .navs .links a{
+		padding: 6px 8px;
+		font-size: 14px;
+		line-height: 1.35;
+	}
+	.header .navs .links a.active{
+		padding: 6px 8px;
+		font-size: 14px;
+	}
+	.header .navs .links a .fa{
+		min-width: 18px;
+		width: 18px;
+		font-size: 15px;
+		margin-left: 6px;
+	}
+}
+
 @media screen and (max-width: 768px){
 	.form{
 		min-width:100%;
@@ -1524,6 +1598,12 @@ filter: progid:DXImageTransform.Microsoft.gradient( startColorstr='#5E5739', end
 	.header .topbar,
 	.header .body{
 		right:0px;
+	}
+	/* Mobile: drop desktop sidebar padding so content can use full width */
+	.header .body .container {
+		padding-left: 10px !important;
+		padding-right: 10px !important;
+		padding-bottom: 40px !important;
 	}
 	.header .menu{
 		display: inline-block !important;
@@ -1698,7 +1778,7 @@ filter: progid:DXImageTransform.Microsoft.gradient( startColorstr='#5E5739', end
 
 
 /* ============================================
-   Readability — light theme (uses .urdu class)
+   Readability — light theme (uses .urdu class / font-urdu)
    ============================================ */
 
 .bg-trans,
@@ -1722,8 +1802,12 @@ filter: progid:DXImageTransform.Microsoft.gradient( startColorstr='#5E5739', end
 }
 
 .urdu {
-	font-family: 'font-urdu';
+	font-family: 'font-urdu', 'Jameel Noori Nastaleeq', 'Jameel Noori Nastaliq', 'Mehr Nastaliq Web', serif !important;
 	direction: rtl;
+	font-weight: normal !important;
+	font-style: normal !important;
+	font-synthesis: none;
+	letter-spacing: normal !important;
 	color: #212529;
 }
 
@@ -1764,8 +1848,9 @@ h5.text-dark.urdu {
 }
 
 .form-check-label.urdu {
-	font-family: 'font-urdu';
+	font-family: 'font-urdu', 'Jameel Noori Nastaleeq', 'Jameel Noori Nastaliq', 'Mehr Nastaliq Web', serif !important;
 	direction: rtl;
+	font-weight: normal !important;
 	color: #212529;
 }
 
@@ -2070,6 +2155,221 @@ h5.text-dark.urdu {
 
 	.print-notify-btn {
 		flex: 1;
+	}
+}
+
+/* patients.php — فیصل (btn-dark) text readable in all themes */
+.btn.btn-dark,
+.btn.btn-dark.urdu,
+.patients-faisal-btn.btn-dark {
+	color: #ffffff !important;
+}
+.btn.btn-dark:hover,
+.btn.btn-dark.urdu:hover,
+.patients-faisal-btn.btn-dark:hover {
+	color: #ffffff !important;
+}
+
+/* ---------- Patient detail info card (70% value / 30% label) ---------- */
+.profile .pd-info-card {
+	padding: 0 !important;
+	overflow: hidden;
+	border: 0 !important;
+	border-radius: 14px;
+	background: transparent;
+	width: 100%;
+	box-shadow:
+		0 1px 2px rgba(15, 23, 42, 0.04),
+		0 10px 28px rgba(15, 23, 42, 0.05);
+}
+
+.profile .pd-info-card.urdu,
+.profile .pd-info-table,
+.profile .pd-info-table.urdu {
+	width: 100% !important;
+	max-width: 100%;
+	table-layout: fixed !important;
+	border-collapse: separate;
+	border-spacing: 0;
+	margin: 0 !important;
+	direction: ltr !important; /* value 70% left, label 30% right */
+	unicode-bidi: normal !important;
+}
+
+.profile .pd-info-table tr {
+	border-bottom: 0;
+}
+
+/*
+ * Force project .urdu face on every layer of the info card
+ * (card → table → td → span). Nastaleeq breaks if bold/letter-spacing is applied.
+ */
+.profile .pd-info-card,
+.profile .pd-info-card.urdu,
+.profile .pd-info-table,
+.profile .pd-info-table.urdu,
+.profile .pd-info-table td,
+.profile .pd-info-table td.pd-info-value,
+.profile .pd-info-table td.pd-info-label,
+.profile .pd-info-table td.pd-info-value.urdu,
+.profile .pd-info-table td.pd-info-label.urdu,
+.profile .pd-info-table.urdu td.pd-info-value,
+.profile .pd-info-table.urdu td.pd-info-label,
+.profile .pd-info-table td .urdu,
+.profile .pd-info-table td.pd-info-value .urdu,
+.profile .pd-info-table td.pd-info-label .urdu {
+	font-family: 'font-urdu', 'Jameel Noori Nastaleeq', 'Jameel Noori Nastaliq', 'Mehr Nastaliq Web', serif !important;
+	font-weight: normal !important;
+	font-style: normal !important;
+	font-synthesis: none !important;
+	letter-spacing: normal !important;
+}
+
+.profile .pd-info-table td.pd-info-value,
+.profile .pd-info-table td.pd-info-value.urdu {
+	width: 70% !important;
+	max-width: 70%;
+	padding: 8px 12px 8px 14px !important;
+	vertical-align: middle !important;
+	text-align: right !important;
+	direction: rtl !important;
+	font-size: 16.5px !important;
+	line-height: 1.55 !important;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+	border-style: solid;
+	border-width: 1px 0 1px 4px;
+	border-right: 1px solid transparent;
+	transition: filter 140ms ease;
+}
+
+.profile .pd-info-table td.pd-info-label,
+.profile .pd-info-table td.pd-info-label.urdu {
+	width: 30% !important;
+	max-width: 30%;
+	padding: 8px 12px 8px 10px !important;
+	vertical-align: middle !important;
+	text-align: right !important;
+	direction: rtl !important;
+	font-size: 15.5px !important;
+	line-height: 1.55 !important;
+	white-space: nowrap;
+	border-style: solid;
+	border-width: 1px 4px 1px 0;
+}
+
+.profile .pd-info-table td .urdu {
+	display: inline;
+	direction: rtl !important;
+}
+
+.profile .pd-info-table tr:hover td {
+	filter: brightness(0.985);
+}
+
+/* Row 1 — identity (noticeable blue) */
+.profile .pd-info-table tr:nth-child(1) td.pd-info-value {
+	background-color: #dbeafe !important;
+	color: #1e3a8a !important;
+	border-color: #93c5fd;
+	border-left-color: #2563eb;
+	border-top-left-radius: 14px;
+}
+.profile .pd-info-table tr:nth-child(1) td.pd-info-label {
+	background-color: #bfdbfe !important;
+	color: #1d4ed8 !important;
+	border-color: #93c5fd;
+	border-right-color: #2563eb;
+	border-top-right-radius: 14px;
+}
+
+/* Row 2 — date (noticeable teal) */
+.profile .pd-info-table tr:nth-child(2) td.pd-info-value {
+	background-color: #ccfbf1 !important;
+	color: #115e59 !important;
+	border-color: #5eead4;
+	border-left-color: #0f766e;
+}
+.profile .pd-info-table tr:nth-child(2) td.pd-info-label {
+	background-color: #99f6e4 !important;
+	color: #0f766e !important;
+	border-color: #5eead4;
+	border-right-color: #0f766e;
+}
+
+/* Row 3 — disease (noticeable amber) */
+.profile .pd-info-table tr:nth-child(3) td.pd-info-value,
+.profile .pd-info-table tr.pd-info-highlight td.pd-info-value {
+	background-color: #fde68a !important;
+	color: #78350f !important;
+	border-color: #fbbf24;
+	border-left-color: #d97706 !important;
+}
+.profile .pd-info-table tr:nth-child(3) td.pd-info-label,
+.profile .pd-info-table tr.pd-info-highlight td.pd-info-label {
+	background-color: #fcd34d !important;
+	color: #92400e !important;
+	border-color: #fbbf24;
+	border-right-color: #d97706 !important;
+}
+
+/* Row 4 — age (noticeable green) */
+.profile .pd-info-table tr:nth-child(4) td.pd-info-value {
+	background-color: #bbf7d0 !important;
+	color: #14532d !important;
+	border-color: #4ade80;
+	border-left-color: #16a34a;
+}
+.profile .pd-info-table tr:nth-child(4) td.pd-info-label {
+	background-color: #86efac !important;
+	color: #166534 !important;
+	border-color: #4ade80;
+	border-right-color: #16a34a;
+}
+
+/* Row 5 — phone (noticeable sky) */
+.profile .pd-info-table tr:nth-child(5) td.pd-info-value {
+	background-color: #bae6fd !important;
+	color: #0c4a6e !important;
+	border-color: #38bdf8;
+	border-left-color: #0284c7;
+}
+.profile .pd-info-table tr:nth-child(5) td.pd-info-label {
+	background-color: #7dd3fc !important;
+	color: #075985 !important;
+	border-color: #38bdf8;
+	border-right-color: #0284c7;
+}
+
+/* Row 6 — address (noticeable slate) */
+.profile .pd-info-table tr:nth-child(6) td.pd-info-value {
+	background-color: #e2e8f0 !important;
+	color: #1e293b !important;
+	border-color: #94a3b8;
+	border-left-color: #475569;
+	border-bottom-left-radius: 14px;
+}
+.profile .pd-info-table tr:nth-child(6) td.pd-info-label {
+	background-color: #cbd5e1 !important;
+	color: #334155 !important;
+	border-color: #94a3b8;
+	border-right-color: #475569;
+	border-bottom-right-radius: 14px;
+}
+
+@media (max-width: 576px) {
+	.profile .pd-info-table td.pd-info-label {
+		white-space: normal;
+		font-size: 12px !important;
+		width: 34% !important;
+		max-width: 34%;
+		padding: 7px 10px !important;
+	}
+	.profile .pd-info-table td.pd-info-value {
+		width: 66% !important;
+		max-width: 66%;
+		font-size: 13px !important;
+		padding: 7px 10px 7px 12px !important;
 	}
 }
 

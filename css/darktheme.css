@@ -193,6 +193,15 @@ html[data-theme="dark"] .btn-success,
 html[data-theme="dark"] .btn-dark {
   background-color:#f59e0b !important; color:#231a00 !important; border-color:#d97706 !important;
 }
+html[data-theme="dark"] .btn.btn-dark.urdu,
+html[data-theme="dark"] .patients-faisal-btn.btn-dark,
+html[data-theme="dark"] .patients-faisal-btn.btn-dark.urdu {
+  color: #231a00 !important;
+}
+html[data-theme="dark"] .btn.btn-dark.urdu:hover,
+html[data-theme="dark"] .patients-faisal-btn.btn-dark:hover {
+  color: #231a00 !important;
+}
 html[data-theme="dark"] .border-success,
 html[data-theme="dark"] .border-dark { border-color:#f59e0b !important; }
 html[data-theme="dark"] .text-success { color:#f59e0b !important; }
@@ -265,49 +274,29 @@ html[data-theme="dark"] .theme-toggle:hover {
 html[data-theme="dark"] .theme-toggle:active {
   box-shadow: 0 4px 8px rgba(245,158,11,.3);
 }
-/* Lock toggle button on sidebar */
-.lock-toggle {
-  width: 38px; 
-  height: 38px; 
-  border-radius: 14px;
-  display: inline-flex; 
-  align-items: center; 
-  justify-content: center;
-  background: linear-gradient(135deg, #ef4444, #dc2626); 
-  color: #fff; 
-  border: none; 
-  cursor: pointer;
-  box-shadow: 0 6px 16px rgba(239, 68, 68, .35), 0 3px 6px rgba(239, 68, 68, .2);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-  overflow: hidden;
+
+/* Theme schedule button — same shape as theme toggle, different colors */
+.theme-schedule {
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  box-shadow: 0 6px 16px rgba(124,58,237,.35), 0 3px 6px rgba(124,58,237,.2);
 }
-.lock-toggle:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 20px rgba(239, 68, 68, .45), 0 5px 10px rgba(239, 68, 68, .28);
+.theme-schedule:hover {
+  box-shadow: 0 10px 20px rgba(124,58,237,.45), 0 5px 10px rgba(124,58,237,.28);
 }
-.lock-toggle:active {
-  transform: translateY(0);
-  box-shadow: 0 4px 8px rgba(239, 68, 68, .3);
-}
-.lock-toggle i {
-  font-size: 16px;
-  transition: transform 0.3s ease;
-}
-.lock-toggle:hover i {
-  transform: scale(1.1);
+.theme-schedule:active {
+  box-shadow: 0 4px 8px rgba(124,58,237,.3);
 }
 
-html[data-theme="dark"] .lock-toggle { 
-  background: linear-gradient(135deg, #f59e0b, #d97706); 
-  color: #231a00; 
-  box-shadow: 0 8px 20px rgba(245, 158, 11, .4), 0 4px 8px rgba(245, 158, 11, .2);
+html[data-theme="dark"] .theme-schedule {
+  background: linear-gradient(135deg, #22d3ee, #0891b2);
+  color: #0b1220;
+  box-shadow: 0 8px 20px rgba(34,211,238,.4), 0 4px 8px rgba(34,211,238,.2);
 }
-html[data-theme="dark"] .lock-toggle:hover {
-  box-shadow: 0 12px 24px rgba(245, 158, 11, .5), 0 6px 12px rgba(245, 158, 11, .3);
+html[data-theme="dark"] .theme-schedule:hover {
+  box-shadow: 0 12px 24px rgba(34,211,238,.5), 0 6px 12px rgba(34,211,238,.3);
 }
-html[data-theme="dark"] .lock-toggle:active {
-  box-shadow: 0 4px 8px rgba(245, 158, 11, .3);
+html[data-theme="dark"] .theme-schedule:active {
+  box-shadow: 0 4px 8px rgba(34,211,238,.3);
 }
 
 /* Prevent FOUC: hide body until theme applied (optional class) */
@@ -458,5 +447,122 @@ html[data-theme="dark"] .print-notify-toast--reprint-done .print-notify-toast-ic
 html[data-theme="dark"] .print-pending-row {
 	background-color: rgba(245, 158, 11, 0.10) !important;
 	outline-color: #f59e0b;
+}
+
+/* Patient detail info card */
+html[data-theme="dark"] .profile .pd-info-card,
+html[data-theme="dark"] .profile .pd-info-card.urdu,
+html[data-theme="dark"] .profile .pd-info-table,
+html[data-theme="dark"] .profile .pd-info-table.urdu,
+html[data-theme="dark"] .profile .pd-info-table td,
+html[data-theme="dark"] .profile .pd-info-table td.pd-info-label,
+html[data-theme="dark"] .profile .pd-info-table td.pd-info-value,
+html[data-theme="dark"] .profile .pd-info-table td.pd-info-label.urdu,
+html[data-theme="dark"] .profile .pd-info-table td.pd-info-value.urdu,
+html[data-theme="dark"] .profile .pd-info-table.urdu td.pd-info-label,
+html[data-theme="dark"] .profile .pd-info-table.urdu td.pd-info-value,
+html[data-theme="dark"] .profile .pd-info-table td .urdu {
+	font-family: 'font-urdu', 'Jameel Noori Nastaleeq', 'Jameel Noori Nastaliq', 'Mehr Nastaliq Web', serif !important;
+	font-weight: normal !important;
+	font-style: normal !important;
+	font-synthesis: none !important;
+	letter-spacing: normal !important;
+}
+
+html[data-theme="dark"] .pd-info-card {
+	background: transparent;
+	box-shadow:
+		0 1px 0 rgba(255, 255, 255, 0.03) inset,
+		0 12px 28px rgba(2, 6, 23, 0.35);
+}
+
+html[data-theme="dark"] .pd-info-table tr:hover td {
+	filter: brightness(1.08);
+}
+
+/* Row 1 — identity (noticeable blue) */
+html[data-theme="dark"] .pd-info-table tr:nth-child(1) td.pd-info-value {
+	background-color: #1e3a8a !important;
+	color: #dbeafe !important;
+	border-color: #2563eb;
+	border-left-color: #93c5fd;
+}
+html[data-theme="dark"] .pd-info-table tr:nth-child(1) td.pd-info-label {
+	background-color: #1d4ed8 !important;
+	color: #eff6ff !important;
+	border-color: #2563eb;
+	border-right-color: #93c5fd;
+}
+
+/* Row 2 — date (noticeable teal) */
+html[data-theme="dark"] .pd-info-table tr:nth-child(2) td.pd-info-value {
+	background-color: #115e59 !important;
+	color: #ccfbf1 !important;
+	border-color: #0f766e;
+	border-left-color: #5eead4;
+}
+html[data-theme="dark"] .pd-info-table tr:nth-child(2) td.pd-info-label {
+	background-color: #0f766e !important;
+	color: #f0fdfa !important;
+	border-color: #0f766e;
+	border-right-color: #5eead4;
+}
+
+/* Row 3 — disease (noticeable amber) */
+html[data-theme="dark"] .pd-info-table tr:nth-child(3) td.pd-info-value,
+html[data-theme="dark"] .pd-info-table .pd-info-highlight .pd-info-value {
+	background-color: #92400e !important;
+	color: #fef3c7 !important;
+	border-color: #d97706;
+	border-left-color: #fbbf24 !important;
+}
+html[data-theme="dark"] .pd-info-table tr:nth-child(3) td.pd-info-label,
+html[data-theme="dark"] .pd-info-table .pd-info-highlight .pd-info-label {
+	background-color: #b45309 !important;
+	color: #fffbeb !important;
+	border-color: #d97706;
+	border-right-color: #fbbf24 !important;
+}
+
+/* Row 4 — age (noticeable green) */
+html[data-theme="dark"] .pd-info-table tr:nth-child(4) td.pd-info-value {
+	background-color: #14532d !important;
+	color: #dcfce7 !important;
+	border-color: #16a34a;
+	border-left-color: #86efac;
+}
+html[data-theme="dark"] .pd-info-table tr:nth-child(4) td.pd-info-label {
+	background-color: #166534 !important;
+	color: #f0fdf4 !important;
+	border-color: #16a34a;
+	border-right-color: #86efac;
+}
+
+/* Row 5 — phone (noticeable sky) */
+html[data-theme="dark"] .pd-info-table tr:nth-child(5) td.pd-info-value {
+	background-color: #0c4a6e !important;
+	color: #e0f2fe !important;
+	border-color: #0284c7;
+	border-left-color: #7dd3fc;
+}
+html[data-theme="dark"] .pd-info-table tr:nth-child(5) td.pd-info-label {
+	background-color: #0369a1 !important;
+	color: #f0f9ff !important;
+	border-color: #0284c7;
+	border-right-color: #7dd3fc;
+}
+
+/* Row 6 — address (noticeable slate) */
+html[data-theme="dark"] .pd-info-table tr:nth-child(6) td.pd-info-value {
+	background-color: #334155 !important;
+	color: #f8fafc !important;
+	border-color: #475569;
+	border-left-color: #cbd5e1;
+}
+html[data-theme="dark"] .pd-info-table tr:nth-child(6) td.pd-info-label {
+	background-color: #475569 !important;
+	color: #f1f5f9 !important;
+	border-color: #475569;
+	border-right-color: #cbd5e1;
 }
 

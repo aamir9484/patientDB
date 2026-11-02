@@ -22,7 +22,11 @@ error_reporting(0);
 		
 	
 		global  $connection_database;
-		$connection_database		=	mysqli_connect($server,$user,$password,$data_base);	
+		$connection_database		=	mysqli_connect($server,$user,$password,$data_base);
+	if ($connection_database) {
+		require_once __DIR__ . '/ensure-indexes.php';
+		patientdb_ensure_indexes($connection_database);
+	}
 
 	if ($_SERVER['HTTPS'] == "on") { 
 		$http = 'https';

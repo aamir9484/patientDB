@@ -1,496 +1,288 @@
 <?php
-// Start output buffering
+/**
+ * Fast reports API — one lightweight date-range query, PHP aggregation.
+ * Avoids MySQL REGEXP / correlated subqueries (those were the bottleneck).
+ */
 ob_start();
 
-// Start session only if not already started
 if (session_status() === PHP_SESSION_NONE) {
 	session_start();
 }
-require_once '../include/config.php';
-require_once '../include/functions.php';
-
-// Clear output buffer
+require_once __DIR__ . '/../include/config.php';
+require_once __DIR__ . '/../include/functions.php';
 ob_clean();
 
-// Set JSON header
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-cache, must-revalidate');
 
-// Check session
 if (!isset($_SESSION['admin_id']) || empty($_SESSION['admin_id']) || $_SESSION['admin_id'] == false) {
-	echo json_encode(['status' => false, 'message' => 'Unauthorized']);
+	echo json_encode(array('status' => false, 'message' => 'Unauthorized'));
 	ob_end_flush();
 	exit;
 }
 
 $report_type = isset($_GET['type']) ? trim($_GET['type']) : 'daily';
-$date_range = isset($_GET['range']) ? trim($_GET['range']) : 'today';
+$date_range = isset($_GET['range']) ? trim($_GET['range']) : 'monthly';
 $start_date = isset($_GET['start']) ? trim($_GET['start']) : date('Y-m-d');
 $end_date = isset($_GET['end']) ? trim($_GET['end']) : date('Y-m-d');
+$page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
+$per_page = isset($_GET['limit']) ? min(100, max(20, (int)$_GET['limit'])) : 50;
+$q = isset($_GET['q']) ? trim($_GET['q']) : '';
 
-// Calculate date ranges
+if (!in_array($report_type, array('daily', 'vip', 'paid'), true)) {
+	$report_type = 'daily';
+}
+
+$conn = $connection_database;
+
+// Cache latest activity date for 5 minutes (avoids MAX scan every request)
+$activity_end = date('Y-m-d');
+$cache_key = 'rpt_activity_end';
+$cache_ok = false;
+if (!empty($_SESSION[$cache_key]) && !empty($_SESSION[$cache_key . '_at']) && (time() - (int)$_SESSION[$cache_key . '_at']) < 300) {
+	$activity_end = $_SESSION[$cache_key];
+	$cache_ok = true;
+}
+if (!$cache_ok) {
+	$latest_q = mysqli_query($conn, "SELECT DATE(MAX(`date`)) AS d FROM history WHERE `date` IS NOT NULL AND `date` > '1970-01-01'");
+	if ($latest_q && ($latest_row = mysqli_fetch_assoc($latest_q)) && !empty($latest_row['d']) && $latest_row['d'] !== '0000-00-00') {
+		$activity_end = $latest_row['d'];
+	}
+	$_SESSION[$cache_key] = $activity_end;
+	$_SESSION[$cache_key . '_at'] = time();
+}
+$anchor_ts = strtotime($activity_end);
+
 $date_ranges = array(
-	'today' => array(
-		'start' => date('Y-m-d'),
-		'end' => date('Y-m-d')
-	),
-	'weekly' => array(
-		'start' => date('Y-m-d', strtotime('-7 days')),
-		'end' => date('Y-m-d')
-	),
-	'fortnightly' => array(
-		'start' => date('Y-m-d', strtotime('-14 days')),
-		'end' => date('Y-m-d')
-	),
-	'monthly' => array(
-		'start' => date('Y-m-d', strtotime('-30 days')),
-		'end' => date('Y-m-d')
-	),
-	'custom' => array(
-		'start' => $start_date,
-		'end' => $end_date
-	)
+	'today' => array('start' => $activity_end, 'end' => $activity_end),
+	'weekly' => array('start' => date('Y-m-d', strtotime('-6 days', $anchor_ts)), 'end' => $activity_end),
+	'fortnightly' => array('start' => date('Y-m-d', strtotime('-13 days', $anchor_ts)), 'end' => $activity_end),
+	'monthly' => array('start' => date('Y-m-d', strtotime('-29 days', $anchor_ts)), 'end' => $activity_end),
+	'custom' => array('start' => $start_date, 'end' => $end_date)
 );
 
-$selected_range = isset($date_ranges[$date_range]) ? $date_ranges[$date_range] : $date_ranges['today'];
+$selected_range = isset($date_ranges[$date_range]) ? $date_ranges[$date_range] : $date_ranges['monthly'];
 $actual_start = $selected_range['start'];
 $actual_end = $selected_range['end'];
 
-// Escape dates for SQL
-$start_escaped = mysqli_real_escape_string($connection_database, $actual_start);
-$end_escaped = mysqli_real_escape_string($connection_database, $actual_end);
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $actual_start)) $actual_start = $activity_end;
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $actual_end)) $actual_end = $activity_end;
+if ($actual_start > $actual_end) {
+	$tmp = $actual_start;
+	$actual_start = $actual_end;
+	$actual_end = $tmp;
+}
 
-$start_attr = htmlspecialchars($actual_start, ENT_QUOTES, 'UTF-8');
-$end_attr = htmlspecialchars($actual_end, ENT_QUOTES, 'UTF-8');
+$start_escaped = mysqli_real_escape_string($conn, $actual_start);
+$end_next = date('Y-m-d', strtotime($actual_end . ' +1 day'));
+$end_next_escaped = mysqli_real_escape_string($conn, $end_next);
 
-$html = '';
-$total_count = 0;
+function rpt_is_vip($amount) {
+	$a = trim((string)$amount);
+	if ($a === '') return false;
+	$lower = strtolower($a);
+	if (strpos($lower, 'vip') !== false) return true;
+	if (mb_strpos($a, 'علوی', 0, 'UTF-8') !== false) return false;
+	if (mb_strpos($a, 'مریض', 0, 'UTF-8') !== false) return false;
+	if (mb_strpos($a, 'دوا', 0, 'UTF-8') !== false) return false;
+	$len = mb_strlen($a, 'UTF-8');
+	if ($len < 3 || $len > 24) {
+		// still allow common mid-string VIP markers
+		return (mb_strpos($a, 'آئی پی', 0, 'UTF-8') !== false
+			|| mb_strpos($a, 'آئی پی', 0, 'UTF-8') !== false
+			|| mb_strpos($a, 'آتی پی', 0, 'UTF-8') !== false);
+	}
+	$prefix2 = mb_substr($a, 0, 2, 'UTF-8');
+	if (($prefix2 === 'وی' || $prefix2 === 'وئ') && mb_strpos($a, 'پ', 0, 'UTF-8') !== false) {
+		return true;
+	}
+	return (mb_strpos($a, 'آئی پی', 0, 'UTF-8') !== false
+		|| mb_strpos($a, 'آئی پی', 0, 'UTF-8') !== false
+		|| mb_strpos($a, 'اۤئی پی', 0, 'UTF-8') !== false
+		|| mb_strpos($a, 'آتی پی', 0, 'UTF-8') !== false
+		|| mb_strpos($a, 'آئ پی', 0, 'UTF-8') !== false);
+}
+
+function rpt_paid_value($amount) {
+	$n = trim(str_replace(array('*', ' '), '', (string)$amount));
+	$n = trim($n, '.');
+	if ($n !== '' && preg_match('/^[0-9]+(\.[0-9]+)?$/', $n)) {
+		$v = (float)$n;
+		return $v > 0 ? $v : null;
+	}
+	return null;
+}
 
 try {
-	// Format dates for display
-	$start_date_formatted = date('d-m-Y', strtotime($actual_start));
-	$end_date_formatted = date('d-m-Y', strtotime($actual_end));
-	$date_range_label = '';
-	if ($actual_start == $actual_end) {
-		$date_range_label = $start_date_formatted;
+	$t0 = microtime(true);
+
+	// Single indexed range scan — no DATE(), no REGEXP, no subqueries
+	$sql = "SELECT h.pat_id, h.amount, h.`date`,
+			i.id, i.name, i.dece, i.cell
+		FROM history h
+		INNER JOIN info i ON i.id = h.pat_id
+		WHERE h.`date` >= '{$start_escaped} 00:00:00'
+		  AND h.`date` <  '{$end_next_escaped} 00:00:00'";
+
+	$result = mysqli_query($conn, $sql);
+	if ($result === false) {
+		throw new Exception('Query failed: ' . mysqli_error($conn));
+	}
+
+	$patients = array();
+	$total_visits = 0;
+	$total_revenue = 0.0;
+	$vip_visit_total = 0;
+	$paid_visit_total = 0;
+
+	while ($row = mysqli_fetch_assoc($result)) {
+		$pid = (int)$row['pat_id'];
+		$amount = $row['amount'] ?? '';
+		$is_vip = rpt_is_vip($amount);
+		$paid = rpt_paid_value($amount);
+		$ts = !empty($row['date']) ? strtotime($row['date']) : 0;
+
+		if (!isset($patients[$pid])) {
+			$patients[$pid] = array(
+				'id' => (int)$row['id'],
+				'name' => $row['name'] ?? '',
+				'dece' => $row['dece'] ?? '',
+				'cell' => $row['cell'] ?? '',
+				'visit_count' => 0,
+				'vip_visits' => 0,
+				'paid_visits' => 0,
+				'paid_amount' => 0.0,
+				'last_visit_ts' => 0,
+				'last_visit' => ''
+			);
+		}
+
+		$patients[$pid]['visit_count']++;
+		$total_visits++;
+
+		if ($is_vip) {
+			$patients[$pid]['vip_visits']++;
+			$vip_visit_total++;
+		}
+		if ($paid !== null) {
+			$patients[$pid]['paid_visits']++;
+			$patients[$pid]['paid_amount'] += $paid;
+			$total_revenue += $paid;
+			$paid_visit_total++;
+		}
+		if ($ts > $patients[$pid]['last_visit_ts']) {
+			$patients[$pid]['last_visit_ts'] = $ts;
+			$patients[$pid]['last_visit'] = date('d-m-Y', $ts);
+		}
+	}
+
+	// Filter by report type
+	$list = array();
+	$vip_patient_ids = array();
+	$paid_patient_ids = array();
+
+	foreach ($patients as $p) {
+		if ($p['vip_visits'] > 0) $vip_patient_ids[$p['id']] = true;
+		if ($p['paid_visits'] > 0) $paid_patient_ids[$p['id']] = true;
+
+		if ($report_type === 'vip' && $p['vip_visits'] <= 0) continue;
+		if ($report_type === 'paid' && $p['paid_visits'] <= 0) continue;
+
+		if ($q !== '') {
+			$hay = mb_strtolower($p['name'] . ' ' . $p['dece'] . ' ' . $p['cell'] . ' ' . $p['id'], 'UTF-8');
+			if (mb_strpos($hay, mb_strtolower($q, 'UTF-8'), 0, 'UTF-8') === false) continue;
+		}
+
+		$list[] = $p;
+	}
+
+	usort($list, function ($a, $b) {
+		return $b['last_visit_ts'] - $a['last_visit_ts'];
+	});
+
+	$total_count = count($list);
+	$total_pages = max(1, (int)ceil($total_count / $per_page));
+	if ($page > $total_pages) $page = $total_pages;
+	$offset = ($page - 1) * $per_page;
+	$page_rows = array_slice($list, $offset, $per_page);
+
+	// Compact payload for client render
+	$out_patients = array();
+	foreach ($page_rows as $p) {
+		$out_patients[] = array(
+			'id' => $p['id'],
+			'name' => $p['name'],
+			'dece' => $p['dece'],
+			'cell' => $p['cell'],
+			'visits' => $report_type === 'vip' ? $p['vip_visits'] : ($report_type === 'paid' ? $p['paid_visits'] : $p['visit_count']),
+			'paid' => round($p['paid_amount'], 0),
+			'vip' => $p['vip_visits'] > 0,
+			'last' => $p['last_visit']
+		);
+	}
+
+	// Stats depend on report type
+	if ($report_type === 'vip') {
+		$vip_paid_count = 0;
+		$vip_paid_sum = 0.0;
+		foreach ($patients as $p) {
+			if ($p['vip_visits'] <= 0) continue;
+			if ($p['paid_visits'] > 0) {
+				$vip_paid_count++;
+				$vip_paid_sum += $p['paid_amount'];
+			}
+		}
+		$stats = array(
+			array('mod' => 'amber', 'ico' => 'fa-star', 'label' => 'کل وی آئی پی', 'value' => (string)count($vip_patient_ids), 'hint' => $vip_visit_total . ' VIP دورے'),
+			array('mod' => 'emerald', 'ico' => 'fa-money', 'label' => 'ادائیگی والے', 'value' => (string)$vip_paid_count, 'hint' => 'VIP مریضوں کی نقد'),
+			array('mod' => 'sky', 'ico' => 'fa-line-chart', 'label' => 'کل رقم', 'value' => number_format($vip_paid_sum, 0), 'hint' => 'روپے')
+		);
+		$feed_title = 'وی آئی پی فہرست';
+	} elseif ($report_type === 'paid') {
+		$vip_among_paid = 0;
+		foreach ($patients as $p) {
+			if ($p['paid_visits'] > 0 && $p['vip_visits'] > 0) $vip_among_paid++;
+		}
+		$stats = array(
+			array('mod' => 'emerald', 'ico' => 'fa-money', 'label' => 'کل ادائیگی والے', 'value' => (string)count($paid_patient_ids), 'hint' => $paid_visit_total . ' ادائیگیاں'),
+			array('mod' => 'amber', 'ico' => 'fa-star', 'label' => 'وی آئی پی', 'value' => (string)$vip_among_paid, 'hint' => 'ادائیگی + VIP'),
+			array('mod' => 'sky', 'ico' => 'fa-line-chart', 'label' => 'کل رقم', 'value' => number_format($total_revenue, 0), 'hint' => 'روپے')
+		);
+		$feed_title = 'ادائیگی فہرست';
 	} else {
-		$date_range_label = $start_date_formatted . ' سے ' . $end_date_formatted;
+		$stats = array(
+			array('mod' => 'indigo', 'ico' => 'fa-users', 'label' => 'کل چیک شدہ', 'value' => (string)count($patients), 'hint' => $total_visits . ' دورے'),
+			array('mod' => 'amber', 'ico' => 'fa-star', 'label' => 'وی آئی پی', 'value' => (string)count($vip_patient_ids), 'hint' => 'VIP مریض'),
+			array('mod' => 'emerald', 'ico' => 'fa-money', 'label' => 'ادائیگی والے', 'value' => (string)count($paid_patient_ids), 'hint' => 'نقد ادائیگی'),
+			array('mod' => 'sky', 'ico' => 'fa-line-chart', 'label' => 'کل رقم', 'value' => number_format($total_revenue, 0), 'hint' => 'روپے')
+		);
+		$feed_title = 'مریضوں کی فہرست';
 	}
 
-	switch ($report_type) {
-		case 'daily':
-			// Daily Checked Patients - All patients who had visits in the date range
-			$query = "SELECT i.id, i.name, i.dece, i.cell, i.address, i.age, i.amount,
-				COUNT(h.id) AS visit_count,
-				MAX(h.date) AS last_visit_date,
-				SUM(CASE 
-					WHEN h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$' 
-						THEN CAST(h.amount AS DECIMAL(10,2)) 
-					ELSE 0 
-				END) AS total_paid_amount
-				FROM history h
-				INNER JOIN info i ON h.pat_id = i.id
-				WHERE DATE(h.date) >= '$start_escaped' AND DATE(h.date) <= '$end_escaped'
-				GROUP BY i.id, i.name, i.dece, i.cell, i.address, i.age, i.amount
-				ORDER BY last_visit_date DESC";
+	$start_fmt = date('d-m-Y', strtotime($actual_start));
+	$end_fmt = date('d-m-Y', strtotime($actual_end));
+	$range_label = ($actual_start === $actual_end) ? $start_fmt : ($start_fmt . ' — ' . $end_fmt);
 
-			$result = mysqli_query($connection_database, $query);
-			$total_count = mysqli_num_rows($result);
-
-			// Get statistics for checked patients in this date range
-			$stats_query = "SELECT 
-				COUNT(DISTINCT h.pat_id) AS total_checked_patients,
-				COUNT(DISTINCT CASE WHEN h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$' THEN h.pat_id END) AS paid_patients_count,
-				COUNT(DISTINCT CASE WHEN (i.amount LIKE '%vip%' OR i.amount LIKE '%VIP%' OR i.amount LIKE '%وی آئی پی%') THEN h.pat_id END) AS vip_checked_count,
-				COUNT(DISTINCT CASE WHEN (i.amount LIKE '%vip%' OR i.amount LIKE '%VIP%' OR i.amount LIKE '%وی آئی پی%')
-					AND h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$'
-				THEN h.pat_id END) AS vip_paid_patients
-				FROM history h
-				INNER JOIN info i ON h.pat_id = i.id
-				WHERE DATE(h.date) >= '$start_escaped' AND DATE(h.date) <= '$end_escaped'";
-
-			$stats_result = mysqli_query($connection_database, $stats_query);
-			$stats_row = mysqli_fetch_assoc($stats_result);
-			$total_checked = (int)($stats_row['total_checked_patients'] ?? 0);
-			$paid_count = (int)($stats_row['paid_patients_count'] ?? 0);
-			$vip_checked_count = (int)($stats_row['vip_checked_count'] ?? 0);
-			$vip_paid_count = (int)($stats_row['vip_paid_patients'] ?? 0);
-			$paid_regular_count = max($paid_count - $vip_paid_count, 0);
-			$unpaid_count = max($total_checked - $paid_count, 0);
-			$vip_unpaid_count = max($vip_checked_count - $vip_paid_count, 0);
-
-			if ($result && $total_count > 0) {
-				$checked_breakdown = 'ادائیگی والے: ' . $paid_count . ' | بغیر ادائیگی: ' . $unpaid_count . ' | وی آئی پی: ' . $vip_checked_count;
-				$vip_breakdown = 'ادائیگی والے: ' . $vip_paid_count . ' | بغیر ادائیگی: ' . $vip_unpaid_count;
-				$paid_breakdown = 'وی آئی پی: ' . $vip_paid_count . ' | دیگر: ' . $paid_regular_count;
-
-				$html = <<<HTML
-<div class="date-range-label urdu">
-	<i class="fa fa-calendar"></i> {$date_range_label}
-</div>
-<div class="report-stats-container row g-2">
-	<div class="col-12 col-sm-4">
-		<div class="card info-card primary urdu">
-			<div class="card-body urdu" style="direction: rtl;">
-				<div class="d-flex justify-content-between align-items-center mb-1">
-					<span class="info-card-label urdu">کل چیک شدہ</span>
-					<span class="info-card-value urdu">{$total_checked}</span>
-				</div>
-				<div class="info-card-meta urdu">{$checked_breakdown}</div>
-			</div>
-		</div>
-	</div>
-	<div class="col-12 col-sm-4">
-		<div class="card info-card info urdu">
-			<div class="card-body urdu" style="direction: rtl;">
-				<div class="d-flex justify-content-between align-items-center mb-1">
-					<span class="info-card-label urdu">وی آئی پی</span>
-					<span class="info-card-value urdu">{$vip_checked_count}</span>
-				</div>
-				<div class="info-card-meta urdu">{$vip_breakdown}</div>
-			</div>
-		</div>
-	</div>
-	<div class="col-12 col-sm-4">
-		<div class="card info-card success urdu">
-			<div class="card-body urdu" style="direction: rtl;">
-				<div class="d-flex justify-content-between align-items-center mb-1">
-					<span class="info-card-label urdu">ادائیگی والے</span>
-					<span class="info-card-value urdu">{$paid_count}</span>
-				</div>
-				<div class="info-card-meta urdu">{$paid_breakdown}</div>
-			</div>
-		</div>
-	</div>
-</div>
-<div class="card table-card border-0 shadow-sm mb-3">
-	<div class="card-body p-0">
-		<div class="table-responsive">
-			<table class="table table-bordered table-hover table-sm align-middle mb-0 urdu">
-				<thead class="table-primary text-center">
-					<tr>
-						<th class="urdu">آئی ڈی</th>
-						<th class="urdu">نام</th>
-						<th class="urdu">بیماری</th>
-						<th class="urdu">فون</th>
-						<th class="urdu">رقم</th>
-						<th class="urdu">دوروں کی تعداد</th>
-						<th class="urdu">آخری دورہ</th>
-					</tr>
-				</thead>
-				<tbody>
-HTML;
-
-				while ($row = mysqli_fetch_assoc($result)) {
-					$patientId = (int) $row['id'];
-					$name = htmlspecialchars($row['name'] ?? '', ENT_QUOTES, 'UTF-8');
-					$dece = htmlspecialchars($row['dece'] ?? '', ENT_QUOTES, 'UTF-8');
-					$cell = htmlspecialchars($row['cell'] ?? '', ENT_QUOTES, 'UTF-8');
-					$amount = htmlspecialchars($row['amount'] ?? '', ENT_QUOTES, 'UTF-8');
-					$total_paid_amount = isset($row['total_paid_amount']) ? (float)$row['total_paid_amount'] : 0;
-					$visit_count = (int) $row['visit_count'];
-					$last_visit = !empty($row['last_visit_date']) ? date('d-m-Y', strtotime($row['last_visit_date'])) : '';
-					$amount_display = $total_paid_amount > 0 ? number_format($total_paid_amount, 2) : (!empty($amount) ? $amount : '-');
-
-					$html .= <<<HTML
-			<tr class="report-row" data-patient-id="{$patientId}" data-patient-name="{$name}" data-report-type="daily" data-start="{$start_attr}" data-end="{$end_attr}">
-				<td class="text-center">{$patientId}</td>
-				<td class="urdu text-end text-nowrap">{$name}</td>
-				<td class="urdu text-end text-nowrap">{$dece}</td>
-				<td class="text-center text-nowrap">{$cell}</td>
-				<td class="urdu text-center text-nowrap">{$amount_display}</td>
-				<td class="text-center"><span class="badge badge-info">{$visit_count}</span></td>
-				<td class="text-center text-nowrap">{$last_visit}</td>
-			</tr>
-HTML;
-				}
-
-				$html .= <<<HTML
-		</tbody>
-	</table>
-</div>
-</div>
-</div>
-HTML;
-			} else {
-				$html = '<div class="card table-card border-0 shadow-sm"><div class="card-body text-center py-5"><i class="fa fa-info-circle text-muted fa-2x mb-3"></i><p class="urdu text-muted mb-0">اس تاریخ کی حد میں کوئی چیک شدہ مریض نہیں ملا</p></div></div>';
-			}
-			break;
-
-		case 'vip':
-			// VIP Patients - VIP patients who had visits in the date range
-			$query = "SELECT i.id, i.name, i.dece, i.cell, i.address, i.age, i.amount,
-				COUNT(h.id) AS visit_count,
-				MAX(h.date) AS last_visit_date,
-				SUM(CASE 
-					WHEN h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$'
-						THEN CAST(h.amount AS DECIMAL(10,2))
-					ELSE 0
-				END) AS total_paid_amount
-				FROM history h
-				INNER JOIN info i ON h.pat_id = i.id
-				WHERE DATE(h.date) >= '$start_escaped' AND DATE(h.date) <= '$end_escaped'
-				AND (i.amount LIKE '%vip%' OR i.amount LIKE '%VIP%' OR i.amount LIKE '%وی آئی پی%')
-				GROUP BY i.id, i.name, i.dece, i.cell, i.address, i.age, i.amount
-				ORDER BY last_visit_date DESC";
-
-			$result = mysqli_query($connection_database, $query);
-			$total_count = mysqli_num_rows($result);
-
-			// Get statistics for VIP patients in this date range
-			$stats_query = "SELECT 
-				COUNT(DISTINCT h.pat_id) AS total_vip_checked,
-				COUNT(DISTINCT CASE WHEN h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$' THEN h.pat_id END) AS vip_paid_count,
-				SUM(CASE WHEN h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$' THEN CAST(h.amount AS DECIMAL(10,2)) ELSE 0 END) AS vip_total_amount
-				FROM history h
-				INNER JOIN info i ON h.pat_id = i.id
-				WHERE DATE(h.date) >= '$start_escaped' AND DATE(h.date) <= '$end_escaped'
-				AND (i.amount LIKE '%vip%' OR i.amount LIKE '%VIP%' OR i.amount LIKE '%وی آئی پی%')";
-
-			$stats_result = mysqli_query($connection_database, $stats_query);
-			$stats_row = mysqli_fetch_assoc($stats_result);
-			$total_vip_checked = $stats_row['total_vip_checked'] ?? 0;
-			$vip_paid_count = $stats_row['vip_paid_count'] ?? 0;
-			$vip_total_amount = $stats_row['vip_total_amount'] ?? 0;
-			$vip_total_amount_formatted = number_format($vip_total_amount, 2);
-
-			if ($result && $total_count > 0) {
-				$html = <<<HTML
-<div class="date-range-label urdu">
-	<i class="fa fa-calendar"></i> {$date_range_label}
-</div>
-<div class="report-stats-container row g-2">
-	<div class="col-12 col-sm-4">
-		<div class="card info-card warning urdu">
-			<div class="card-body d-flex justify-content-between align-items-center">
-				<span class="info-card-label urdu">کل وی آئی پی</span>
-				<span class="info-card-value urdu">{$total_vip_checked}</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-12 col-sm-4">
-		<div class="card info-card success urdu">
-			<div class="card-body d-flex justify-content-between align-items-center">
-				<span class="info-card-label urdu">ادائیگی والے</span>
-				<span class="info-card-value urdu">{$vip_paid_count}</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-12 col-sm-4">
-		<div class="card info-card info urdu">
-			<div class="card-body d-flex justify-content-between align-items-center">
-				<span class="info-card-label urdu">کل رقم</span>
-				<span class="info-card-value urdu">{$vip_total_amount_formatted}</span>
-			</div>
-		</div>
-	</div>
-</div>
-<div class="card table-card border-0 shadow-sm">
-	<div class="card-body p-0">
-		<div class="table-responsive">
-			<table class="table table-bordered table-hover table-sm align-middle mb-0 urdu">
-				<thead class="table-primary text-center">
-					<tr>
-						<th class="urdu">آئی ڈی</th>
-						<th class="urdu">نام</th>
-						<th class="urdu">بیماری</th>
-						<th class="urdu">فون</th>
-						<th class="urdu">رقم</th>
-						<th class="urdu">دوروں کی تعداد</th>
-						<th class="urdu">آخری دورہ</th>
-					</tr>
-				</thead>
-				<tbody>
-HTML;
-
-				while ($row = mysqli_fetch_assoc($result)) {
-					$patientId = (int) $row['id'];
-					$name = htmlspecialchars($row['name'] ?? '', ENT_QUOTES, 'UTF-8');
-					$dece = htmlspecialchars($row['dece'] ?? '', ENT_QUOTES, 'UTF-8');
-					$cell = htmlspecialchars($row['cell'] ?? '', ENT_QUOTES, 'UTF-8');
-					$amount = htmlspecialchars($row['amount'] ?? '', ENT_QUOTES, 'UTF-8');
-					$total_paid_amount = isset($row['total_paid_amount']) ? (float)$row['total_paid_amount'] : 0;
-					$visit_count = (int) $row['visit_count'];
-					$last_visit = !empty($row['last_visit_date']) ? date('d-m-Y', strtotime($row['last_visit_date'])) : '';
-					$amount_display = $total_paid_amount > 0 ? number_format($total_paid_amount, 2) : (!empty($amount) ? $amount : '-');
-
-					$html .= <<<HTML
-			<tr class="report-row" data-patient-id="{$patientId}" data-patient-name="{$name}" data-report-type="vip" data-start="{$start_attr}" data-end="{$end_attr}">
-				<td class="text-center">{$patientId}</td>
-				<td class="urdu text-end text-nowrap"><span class="badge badge-warning" style="margin-left: 6px;">VIP</span>{$name}</td>
-				<td class="urdu text-end text-nowrap">{$dece}</td>
-				<td class="text-center text-nowrap">{$cell}</td>
-				<td class="urdu text-center text-nowrap">{$amount_display}</td>
-				<td class="text-center"><span class="badge badge-info">{$visit_count}</span></td>
-				<td class="text-center text-nowrap">{$last_visit}</td>
-			</tr>
-HTML;
-				}
-
-				$html .= <<<HTML
-		</tbody>
-	</table>
-</div>
-</div>
-</div>
-HTML;
-			} else {
-				$html = '<div class="card table-card border-0 shadow-sm"><div class="card-body text-center py-5"><i class="fa fa-info-circle text-muted fa-2x mb-3"></i><p class="urdu text-muted mb-0">اس تاریخ کی حد میں کوئی وی آئی پی مریض نہیں ملا</p></div></div>';
-			}
-			break;
-
-		case 'paid':
-			// Paid Patients - Patients who made payments in the date range
-			// Group by patient to show unique patients with their payment details
-			$query = "SELECT i.id, i.name, i.dece, i.cell, i.address, i.age, i.amount,
-						COUNT(h.id) as paid_visit_count,
-						SUM(CAST(h.amount AS DECIMAL(10,2))) as total_paid_amount,
-						MAX(h.date) as last_paid_date
-						FROM history h
-						INNER JOIN info i ON h.pat_id = i.id
-						WHERE DATE(h.date) >= '$start_escaped' AND DATE(h.date) <= '$end_escaped'
-						AND h.amount IS NOT NULL 
-						AND h.amount != ''
-						AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$'
-						AND CAST(h.amount AS DECIMAL(10,2)) > 0
-						GROUP BY i.id, i.name, i.dece, i.cell, i.address, i.age, i.amount
-						ORDER BY last_paid_date DESC";
-
-			$result = mysqli_query($connection_database, $query);
-			$total_count = mysqli_num_rows($result);
-
-			// Get statistics for paid patients in this date range
-			$stats_query = "SELECT 
-				COUNT(DISTINCT h.pat_id) AS total_paid_patients,
-				COUNT(DISTINCT CASE WHEN (i.amount LIKE '%vip%' OR i.amount LIKE '%VIP%' OR i.amount LIKE '%وی آئی پی%') THEN h.pat_id END) AS vip_paid_count,
-				SUM(CASE WHEN h.amount IS NOT NULL AND h.amount != '' AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$' THEN CAST(h.amount AS DECIMAL(10,2)) ELSE 0 END) AS total_paid_amount
-				FROM history h
-				INNER JOIN info i ON h.pat_id = i.id
-				WHERE DATE(h.date) >= '$start_escaped' AND DATE(h.date) <= '$end_escaped'
-				AND h.amount IS NOT NULL 
-				AND h.amount != ''
-				AND h.amount REGEXP '^[0-9]+(\\.[0-9]+)?$'";
-
-			$stats_result = mysqli_query($connection_database, $stats_query);
-			$stats_row = mysqli_fetch_assoc($stats_result);
-			$total_paid_patients = $stats_row['total_paid_patients'] ?? 0;
-			$vip_paid_count = $stats_row['vip_paid_count'] ?? 0;
-			$total_paid_amount = $stats_row['total_paid_amount'] ?? 0;
-			$total_paid_amount_formatted = number_format($total_paid_amount, 2);
-
-			if ($result && $total_count > 0) {
-				$html = <<<HTML
-<div class="date-range-label urdu">
-	<i class="fa fa-calendar"></i> {$date_range_label}
-</div>
-<div class="report-stats-container row g-2">
-	<div class="col-12 col-sm-4">
-		<div class="card info-card success urdu">
-			<div class="card-body d-flex justify-content-between align-items-center">
-				<span class="info-card-label urdu">کل ادائیگی والے</span>
-				<span class="info-card-value urdu">{$total_paid_patients}</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-12 col-sm-4">
-		<div class="card info-card warning urdu">
-			<div class="card-body d-flex justify-content-between align-items-center">
-				<span class="info-card-label urdu">وی آئی پی</span>
-				<span class="info-card-value urdu">{$vip_paid_count}</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-12 col-sm-4">
-		<div class="card info-card info urdu">
-			<div class="card-body d-flex justify-content-between align-items-center">
-				<span class="info-card-label urdu">کل رقم</span>
-				<span class="info-card-value urdu">{$total_paid_amount_formatted}</span>
-			</div>
-		</div>
-	</div>
-</div>
-<div class="card table-card border-0 shadow-sm">
-	<div class="card-body p-0">
-		<div class="table-responsive">
-			<table class="table table-bordered table-hover table-sm align-middle mb-0 urdu">
-				<thead class="table-primary text-center">
-					<tr>
-						<th class="urdu">آئی ڈی</th>
-						<th class="urdu">نام</th>
-						<th class="urdu">بیماری</th>
-						<th class="urdu">فون</th>
-						<th class="urdu">رقم (مریض)</th>
-						<th class="urdu">کل ادائیگی</th>
-						<th class="urdu">ادائیگی کی تعداد</th>
-						<th class="urdu">آخری ادائیگی</th>
-					</tr>
-				</thead>
-				<tbody>
-HTML;
-
-				while ($row = mysqli_fetch_assoc($result)) {
-					$patientId = (int) $row['id'];
-					$name = htmlspecialchars($row['name'] ?? '', ENT_QUOTES, 'UTF-8');
-					$dece = htmlspecialchars($row['dece'] ?? '', ENT_QUOTES, 'UTF-8');
-					$cell = htmlspecialchars($row['cell'] ?? '', ENT_QUOTES, 'UTF-8');
-					$patient_amount = htmlspecialchars($row['amount'] ?? '', ENT_QUOTES, 'UTF-8');
-					$paid_visit_count = (int) $row['paid_visit_count'];
-					$total_paid_amount = number_format((float)$row['total_paid_amount'], 2);
-					$last_paid_date = !empty($row['last_paid_date']) ? date('d-m-Y', strtotime($row['last_paid_date'])) : '';
-					$patient_amount_display = !empty($patient_amount) ? $patient_amount : '-';
-					
-					// Check if VIP
-					$is_vip = (stripos($patient_amount, 'vip') !== false || stripos($patient_amount, 'وی آئی پی') !== false);
-					$vip_badge = $is_vip ? '<span class="badge badge-warning" style="margin-left: 6px;">VIP</span>' : '';
-
-					$html .= <<<HTML
-			<tr class="report-row" data-patient-id="{$patientId}" data-patient-name="{$name}" data-report-type="paid" data-start="{$start_attr}" data-end="{$end_attr}">
-				<td class="text-center">{$patientId}</td>
-				<td class="urdu text-end text-nowrap">{$vip_badge}{$name}</td>
-				<td class="urdu text-end text-nowrap">{$dece}</td>
-				<td class="text-center text-nowrap">{$cell}</td>
-				<td class="urdu text-center text-nowrap">{$patient_amount_display}</td>
-				<td class="text-center text-nowrap">
-					<span class="text-success fw-semibold">{$total_paid_amount}</span>
-					<small class="text-muted urdu ms-1">روپے</small>
-				</td>
-				<td class="text-center"><span class="badge badge-info">{$paid_visit_count}</span></td>
-				<td class="text-center text-nowrap">{$last_paid_date}</td>
-			</tr>
-HTML;
-				}
-
-				$html .= <<<HTML
-		</tbody>
-	</table>
-</div>
-</div>
-</div>
-HTML;
-			} else {
-				$html = '<div class="card table-card border-0 shadow-sm"><div class="card-body text-center py-5"><i class="fa fa-info-circle text-muted fa-2x mb-3"></i><p class="urdu text-muted mb-0">اس تاریخ کی حد میں کوئی ادائیگی والا مریض نہیں ملا</p></div></div>';
-			}
-			break;
-
-		default:
-			$html = '<div class="text-center p-4"><i class="fa fa-exclamation-triangle text-danger" style="font-size: 48px;"></i><p class="urdu text-danger mt-3">غلط رپورٹ کی قسم</p></div>';
-	}
-
-	echo json_encode([
+	echo json_encode(array(
 		'status' => true,
-		'html' => $html,
-		'total_count' => $total_count,
 		'report_type' => $report_type,
 		'date_range' => $date_range,
 		'start_date' => $actual_start,
-		'end_date' => $actual_end
-	], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+		'end_date' => $actual_end,
+		'activity_end' => $activity_end,
+		'range_label' => $range_label,
+		'feed_title' => $feed_title,
+		'stats' => $stats,
+		'patients' => $out_patients,
+		'total_count' => $total_count,
+		'page' => $page,
+		'per_page' => $per_page,
+		'total_pages' => $total_pages,
+		'ms' => (int)round((microtime(true) - $t0) * 1000)
+	), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
 } catch (Exception $e) {
-	echo json_encode([
-		'status' => false,
-		'message' => 'Error: ' . $e->getMessage()
-	]);
+	echo json_encode(array('status' => false, 'message' => 'Error: ' . $e->getMessage()));
 }
 
 ob_end_flush();

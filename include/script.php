@@ -1,10 +1,12 @@
-
+<?php
+// Kept in sync with root script.php for any legacy includes.
+// Active footer loads ../script.php (project root).
+?>
 <script>
 $(document).on('show.bs.modal', '.modal', function () {
 	$(this).appendTo('body');
 });
 
-// Autofocus patient name when add patient modal opens
 $('#patientModal').on('shown.bs.modal', function () {
     var $input = $('#patientNameInput');
     if ($input.length) {
@@ -12,7 +14,6 @@ $('#patientModal').on('shown.bs.modal', function () {
     }
 });
 
-// Autofocus first input inside any shown collapse
 $(document).on('shown.bs.collapse', '.collapse', function () {
     var $first = $(this).find('input, textarea, select').filter(':visible').first();
     if ($first.length) {
@@ -26,5 +27,3 @@ $(function () {
     }
 });
 </script>
-
-

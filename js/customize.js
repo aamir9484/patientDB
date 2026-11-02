@@ -157,7 +157,7 @@ $(document).ready(function(){
 		
 });
 
-// Theme: 7 PM dark / 7 AM light schedule + manual override until next boundary
+// Theme: scheduled dark/light + manual override until next boundary
 (function(){
   function applyThemeIcon(){
     var btn = document.getElementById('themeToggle');
@@ -174,10 +174,11 @@ $(document).ready(function(){
       applyThemeIcon();
     }
   });
+  document.addEventListener('appthemechange', applyThemeIcon);
   document.addEventListener('DOMContentLoaded', applyThemeIcon);
   setInterval(function(){
-    if (window.AppTheme && window.AppTheme.tickBoundary()) applyThemeIcon();
-  }, 60000);
+    if (window.AppTheme) window.AppTheme.syncTheme();
+  }, 30000);
 })();
 
 // Theme schedule modal handling
@@ -209,14 +210,14 @@ $(document).ready(function(){
 			_setSchedule({ light: light, dark: dark });
 			if ($modal.find('#applyNow').is(':checked')){
 				if (window.AppTheme) window.AppTheme.clearManualAndApplySchedule();
+			} else if (window.AppTheme) {
+				window.AppTheme._lastScheduledTheme = window.AppTheme.getScheduledTheme();
+			}
+			if (window.AppTheme) {
+				window.AppTheme.scheduleNextBoundary();
+				window.AppTheme.syncTheme();
 			}
 			$modal.modal('hide');
-			// update theme toggle icon to reflect current theme
-			var tbtn = document.getElementById('themeToggle');
-			if (tbtn){
-				var darkNow = document.documentElement.getAttribute('data-theme') === 'dark';
-				tbtn.innerHTML = darkNow ? '<i class="fa fa-sun-o" aria-hidden="true"></i>' : '<i class="fa fa-moon-o" aria-hidden="true"></i>';
-			}
 		});
 	});
 })();
